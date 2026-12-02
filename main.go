@@ -45,7 +45,7 @@ func main() {
 	rateLimiter := middlewares.NewRateLimiter(allowedOrigins)
 	go rateLimiter.RunCleaner(context.TODO())
 
-	api.Use(middlewares.TimeLoggerCommonMW, rateLimiter.CreateMW)
+	// api.Use(middlewares.TimeLoggerCommonMW, rateLimiter.CreateMW)
 
 	logger := logger.New()
 	db := postgres.New()

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"sync"
 
 	"github.com/gorilla/websocket"
 	"github.com/pseudoelement/go-file-downloader/src/modules/voicechat/models"
@@ -15,6 +16,7 @@ type ConnectionService struct {
 	rooms       map[string]*VoiceRoom
 	roomsChan   chan models.WsMsgToClientJson
 	globalConns *[]*websocket.Conn
+	mu          *sync.Mutex
 }
 
 func NewConnectionService() *ConnectionService {
@@ -23,12 +25,16 @@ func NewConnectionService() *ConnectionService {
 		rooms:       make(map[string]*VoiceRoom, 10),
 		roomsChan:   make(chan models.WsMsgToClientJson),
 		globalConns: &globalConns,
+		mu:          &sync.Mutex{},
 	}
 }
 
 func (cs *ConnectionService) CreateRoom(reqBody models.CreateRoomReqBody) *VoiceRoom {
-	voiceRoom := NewVoiceRoom(reqBody.RoomName, reqBody.MaxUsers, reqBody.HostName, cs.roomsChan)
+	voiceRoom := NewVoiceRoom(reqBody.RoomName, reqBody.MaxUsers, reqBody.HostName, cs.roomsChan, cs.mu)
+
+	cs.mu.Lock()
 	cs.rooms[voiceRoom.id] = voiceRoom
+	cs.mu.Unlock()
 	log.Printf("[ConnectionService_CreateRoom] room created: %+v", *voiceRoom)
 
 	roomModel := ApiRoomToClientRoom(voiceRoom)
@@ -56,7 +62,11 @@ func (cs *ConnectionService) ConnectToRoom(w http.ResponseWriter, req *http.Requ
 
 	roomId := params["room_id"]
 	userName := params["user_name"]
+
+	cs.mu.Lock()
 	voiceRoom, ok := cs.rooms[roomId]
+	cs.mu.Unlock()
+
 	if !ok {
 		return fmt.Errorf("Room with id %s not found.", roomId)
 	}

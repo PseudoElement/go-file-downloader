@@ -2,6 +2,7 @@ package voicechat
 
 import (
 	"log"
+	"sync"
 	"time"
 
 	"github.com/pseudoelement/go-file-downloader/src/modules/voicechat/models"
@@ -16,9 +17,10 @@ type VoiceRoom struct {
 	hostName            string
 	deletionTimerActive bool
 	roomsChan           chan<- models.WsMsgToClientJson
+	mu                  *sync.Mutex
 }
 
-func NewVoiceRoom(name string, maxUsers int, hostName string, roomsChan chan<- models.WsMsgToClientJson) *VoiceRoom {
+func NewVoiceRoom(name string, maxUsers int, hostName string, roomsChan chan<- models.WsMsgToClientJson, mu *sync.Mutex) *VoiceRoom {
 	return &VoiceRoom{
 		users:               make([]*User, 0),
 		name:                name,
@@ -27,6 +29,7 @@ func NewVoiceRoom(name string, maxUsers int, hostName string, roomsChan chan<- m
 		deletionTimerActive: false,
 		id:                  common.RandomString(),
 		roomsChan:           roomsChan,
+		mu:                  mu,
 	}
 }
 
@@ -46,7 +49,11 @@ func (vr *VoiceRoom) SetDeletionTimer(rooms map[string]*VoiceRoom) {
 				Room: roomModel,
 			},
 		}
+
+		vr.mu.Lock()
 		delete(rooms, vr.id)
+		vr.mu.Unlock()
+
 		log.Println("[VoiceRoom_SetDeletionTimer] inactive room deleted. id:", vr.id)
 	}
 	vr.deletionTimerActive = false
